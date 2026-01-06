@@ -1,0 +1,29 @@
+# Lemon Squeezy API Credentials (Local Development Only)
+# Get these from: https://app.lemonsqueezy.com/settings/api
+#
+# ⚠️ NEVER commit this file to git (add to .gitignore)
+# Copy this file to your project root as .dev.vars and fill in your actual credentials
+
+# Your API Key (create at https://app.lemonsqueezy.com/settings/api)
+# Required permissions:
+#   - ✅ Read stores, products, orders, customers, subscriptions, discounts
+#   - ✅ Write discounts, refunds
+LEMON_SQUEEZY_API_KEY=your_api_key_here
+
+# Your Store ID (find in Lemon Squeezy dashboard URL)
+# Example: https://app.lemonsqueezy.com/store/12345/...
+#          The number 12345 is your Store ID
+LEMON_SQUEEZY_STORE_ID=12345
+
+# Webhook Secret (optional, for webhook verification)
+# Create in: Settings > Webhooks > Create Webhook
+LEMON_SQUEEZY_WEBHOOK_SECRET=your_webhook_secret
+
+# Product IDs (optional, for specific product operations)
+# Find in: Products > [Your Product] > URL
+LEMON_SQUEEZY_PRODUCT_ID=123456
+LEMON_SQUEEZY_VARIANT_ID=789012
+
+# Checkout URL (optional, for direct links)
+# Example: https://your-store.lemonsqueezy.com/checkout/buy/...
+LEMON_SQUEEZY_CHECKOUT_URL=https://your-store.lemonsqueezy.com/checkout/buy/your-variant-id
