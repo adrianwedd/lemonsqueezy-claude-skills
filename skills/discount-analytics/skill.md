@@ -12,12 +12,11 @@ allowed-tools: Bash, Read
 
 Analyzes discount code performance through Lemon Squeezy API:
 1. Fetch all discount codes
-2. Calculate redemptions per code
-3. Track revenue by code (gross vs. discounted)
+2. Fetch discount redemptions as the source of truth for code usage
+3. Join redemptions back to orders for gross, net, and discount totals
 4. Identify top-performing codes
-5. Calculate conversion rates
-6. ROI analysis by marketing channel
-7. Identify underperforming codes
+5. Compare redemption volume and revenue contribution
+6. Spot underperforming or stale codes
 
 ## When to Use This Skill
 
@@ -120,39 +119,68 @@ curl "https://api.lemonsqueezy.com/v1/discounts?filter[store_id]=YOUR_STORE_ID&p
 }
 ```
 
-### Step 2: Fetch Orders with Discount Usage
+### Step 2: Fetch Discount Redemptions
+
+**Endpoint:** `GET https://api.lemonsqueezy.com/v1/discount-redemptions`
+
+**Request:**
+```bash
+curl "https://api.lemonsqueezy.com/v1/discount-redemptions?page[size]=100" \
+  -H "Accept: application/vnd.api+json" \
+  -H "Authorization: Bearer $LEMON_SQUEEZY_API_KEY"
+```
+
+**Why use this endpoint first:**
+- It returns one record per actual redemption.
+- It includes `discount_id`, `discount_code`, `discount_name`, `order_id`, and the redeemed amount.
+- In practice this is more reliable than trying to infer discount usage from order payloads alone.
+
+**Sample response fields:**
+```json
+{
+  "type": "discount-redemptions",
+  "id": "595206",
+  "attributes": {
+    "discount_id": 983023,
+    "order_id": 7993227,
+    "discount_name": "Launch Week - 50% Off",
+    "discount_code": "LAUNCH50",
+    "discount_amount": 50,
+    "discount_amount_type": "percent",
+    "amount": 1500,
+    "created_at": "2026-04-07T09:01:57.000000Z"
+  }
+}
+```
+
+### Step 3: Fetch Orders For Revenue Context
 
 **Endpoint:** `GET https://api.lemonsqueezy.com/v1/orders`
 
 **Request:**
 ```bash
-curl "https://api.lemonsqueezy.com/v1/orders?filter[store_id]=YOUR_STORE_ID&page[size]=100" \
+curl "https://api.lemonsqueezy.com/v1/orders?filter[store_id]=YOUR_STORE_ID&page[size]=100&sort=-createdAt" \
   -H "Accept: application/vnd.api+json" \
   -H "Authorization: Bearer $LEMON_SQUEEZY_API_KEY"
 ```
 
-**Filter orders that used discounts:**
-```javascript
-orders.filter(order => order.attributes.discount_total > 0)
-```
+Use `order_id` from each redemption to join back to the matching order so you can compute:
+- net revenue from `total_usd`
+- gross revenue from `subtotal_usd`
+- total discount given from `discount_total_usd`
 
-**Extract discount code from order:**
-```javascript
-order.attributes.first_order_item.discount_code // "LAUNCH50"
-```
-
-### Step 3: Calculate Metrics
+### Step 4: Calculate Metrics
 
 **Per-code metrics:**
 ```javascript
-// For each discount code
+// For each discount code, aggregate from discount-redemptions
 const metrics = {
   code: "LAUNCH50",
   redemptions: 45,
   redemption_rate: "45%", // 45/100 max redemptions
-  total_revenue: 337.50, // Sum of all orders with this code (after discount)
-  gross_revenue: 675.00, // What revenue would have been without discount
-  discount_amount: 337.50, // Total discount given
+  total_revenue: 337.50, // Sum of matching order.total_usd
+  gross_revenue: 675.00, // Sum of matching order.subtotal_usd
+  discount_amount: 337.50, // Sum of matching order.discount_total_usd
   average_order: 7.50, // total_revenue / redemptions
   status: "Active" | "Expired" | "Maxed Out",
   expires: "2026-01-12",
@@ -173,11 +201,14 @@ const summary = {
 };
 ```
 
-### Step 4: Rank by Performance
+**Implementation note:**
+Do not assume order payloads expose `discount_code` directly. Use `discount-redemptions` as the canonical list of which codes were actually redeemed.
+
+### Step 5: Rank by Performance
 
 **Sort by redemptions (popularity):**
 ```javascript
-codes.sort((a, b) => b.redemptions_count - a.redemptions_count);
+codes.sort((a, b) => b.redemptions - a.redemptions);
 ```
 
 **Sort by revenue (value):**

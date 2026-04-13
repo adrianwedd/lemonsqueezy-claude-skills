@@ -60,12 +60,12 @@ Assistant: [Uses sales-dashboard to compare products]
 **Query parameters:**
 - `filter[store_id]` - Your store ID (required)
 - `page[size]` - Number of orders (max 100)
-- `sort` - Sort by created_at (newest first)
+- `sort` - Sort by `createdAt` (newest first)
 - `include` - Include order-items for product details
 
 **Example request:**
 ```bash
-curl "https://api.lemonsqueezy.com/v1/orders?filter[store_id]=YOUR_STORE_ID&page[size]=100&sort=-created_at&include=order-items" \
+curl "https://api.lemonsqueezy.com/v1/orders?filter[store_id]=YOUR_STORE_ID&page[size]=100&sort=-createdAt&include=order-items" \
   -H "Accept: application/vnd.api+json" \
   -H "Authorization: Bearer $LEMON_SQUEEZY_API_KEY"
 ```
