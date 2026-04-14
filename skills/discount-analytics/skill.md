@@ -134,6 +134,7 @@ curl "https://api.lemonsqueezy.com/v1/discount-redemptions?page[size]=100" \
 - It returns one record per actual redemption.
 - It includes `discount_id`, `discount_code`, `discount_name`, `order_id`, and the redeemed amount.
 - In practice this is more reliable than trying to infer discount usage from order payloads alone.
+- The response is not store-scoped, so filter it down to the discounts from Step 1 before aggregating.
 
 **Sample response fields:**
 ```json
@@ -153,6 +154,15 @@ curl "https://api.lemonsqueezy.com/v1/discount-redemptions?page[size]=100" \
 }
 ```
 
+**Restrict redemptions to the target store before aggregation:**
+```javascript
+const storeDiscountIds = new Set(discounts.data.map(discount => Number(discount.id)));
+
+const storeRedemptions = redemptions.data.filter(redemption =>
+  storeDiscountIds.has(redemption.attributes.discount_id)
+);
+```
+
 ### Step 3: Fetch Orders For Revenue Context
 
 **Endpoint:** `GET https://api.lemonsqueezy.com/v1/orders`
@@ -164,16 +174,43 @@ curl "https://api.lemonsqueezy.com/v1/orders?filter[store_id]=YOUR_STORE_ID&page
   -H "Authorization: Bearer $LEMON_SQUEEZY_API_KEY"
 ```
 
-Use `order_id` from each redemption to join back to the matching order so you can compute:
+Use the filtered `storeRedemptions` set to collect the redeemed `order_id` values, then fetch enough order pages to cover all of them before joining:
+- do not assume the first 100 orders contain every redeemed order
+- continue paginating until every redeemed `order_id` is present, or fetch orders directly by those IDs if your integration supports it
+
+Once all matching orders are loaded, join by `order_id` so you can compute:
 - net revenue from `total_usd`
 - gross revenue from `subtotal_usd`
 - total discount given from `discount_total_usd`
+
+```javascript
+const redeemedOrderIds = new Set(
+  storeRedemptions.map(redemption => redemption.attributes.order_id)
+);
+
+const ordersById = new Map();
+let currentPage = 1;
+
+while ([...redeemedOrderIds].some(orderId => !ordersById.has(orderId))) {
+  const page = await fetchOrdersPage(currentPage);
+
+  for (const order of page.data) {
+    ordersById.set(Number(order.id), order);
+  }
+
+  if (currentPage >= page.meta.page.lastPage) {
+    break;
+  }
+
+  currentPage += 1;
+}
+```
 
 ### Step 4: Calculate Metrics
 
 **Per-code metrics:**
 ```javascript
-// For each discount code, aggregate from discount-redemptions
+// For each discount code, aggregate from store-filtered redemptions
 const metrics = {
   code: "LAUNCH50",
   redemptions: 45,
@@ -202,7 +239,7 @@ const summary = {
 ```
 
 **Implementation note:**
-Do not assume order payloads expose `discount_code` directly. Use `discount-redemptions` as the canonical list of which codes were actually redeemed.
+Do not assume order payloads expose `discount_code` directly. Use `discount-redemptions` as the canonical list of which codes were actually redeemed, filter those redemptions to the selected store, and only compute revenue totals after the matching redeemed orders have been loaded.
 
 ### Step 5: Rank by Performance
 
